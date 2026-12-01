@@ -1,4 +1,4 @@
-const URL_PATTERN = /((?:https?:\/\/)[^\s<>"']+)/gi
+const URL_PATTERN = /((?:https?:\/\/|(?<![\w./@-])www\.)[^\s<>"']+)/gi
 
 // Only allow http/https targets to avoid javascript: and other unsafe schemes.
 function isSafeUrl(url) {
@@ -17,9 +17,11 @@ export function linkify(text) {
 
   return parts.map((part, i) => {
     const isUrlMatch = i % 2 === 1
-    if (isUrlMatch && isSafeUrl(part)) {
+    // Bare "www." links have no scheme, so default them to https.
+    const href = /^www\./i.test(part) ? `https://${part}` : part
+    if (isUrlMatch && isSafeUrl(href)) {
       return (
-        <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+        <a key={i} href={href} target="_blank" rel="noopener noreferrer">
           {part}
         </a>
       )
