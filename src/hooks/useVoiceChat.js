@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { createMicProcessor } from '../utils/micProcessor.js'
+
+const NOISE_SUPPRESSION_KEY = 'voiceNoiseSuppression'
 
 // STUN lets peers discover their public address; peers behind strict/symmetric NATs additionally need a TURN server
 const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -24,9 +27,14 @@ export default function useVoiceChat(source, username) {
   const [remoteCameras, setRemoteCameras] = useState({}) // { [user]: boolean }
   const [cameraStream, setCameraStream] = useState(null)
   const [cameraStarting, setCameraStarting] = useState(false)
+  const [noiseSuppression, setNoiseSuppression] = useState(
+    () => localStorage.getItem(NOISE_SUPPRESSION_KEY) !== 'off',
+  )
   const [error, setError] = useState('')
   const joinedRef = useRef(false)
-  const localStreamRef = useRef(null)
+  const localStreamRef = useRef(null) // what is sent to peers: the denoised stream, or the raw one as a fallback
+  const rawStreamRef = useRef(null) // the microphone itself
+  const micProcessorRef = useRef(null)
   const cameraTrackRef = useRef(null)
   const peersRef = useRef(new Map()) // user -> { pc, pendingCandidates }
   const signalChainRef = useRef(Promise.resolve())
@@ -191,12 +199,22 @@ export default function useVoiceChat(source, username) {
     }
     setJoining(true)
     try {
-      localStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      rawStreamRef.current = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      })
     } catch (err) {
       console.error('Failed to access microphone', err)
       setError('Could not access your microphone.')
       setJoining(false)
       return
+    }
+    try {
+      micProcessorRef.current = await createMicProcessor(rawStreamRef.current, noiseSuppression)
+      localStreamRef.current = micProcessorRef.current.stream
+    } catch (err) {
+      console.error('Noise filter unavailable, using the raw microphone', err)
+      localStreamRef.current = rawStreamRef.current
     }
     // marked joined before the request so offers that arrive right after the server adds us aren't ignored
     joinedRef.current = true
@@ -207,11 +225,18 @@ export default function useVoiceChat(source, username) {
       console.error('Failed to join voice', err)
       setError('Failed to join voice chat.')
       joinedRef.current = false
-      localStreamRef.current.getTracks().forEach((track) => track.stop())
-      localStreamRef.current = null
+      releaseMicrophone()
     } finally {
       setJoining(false)
     }
+  }
+
+  const releaseMicrophone = () => {
+    micProcessorRef.current?.dispose()
+    micProcessorRef.current = null
+    rawStreamRef.current?.getTracks().forEach((track) => track.stop())
+    rawStreamRef.current = null
+    localStreamRef.current = null
   }
 
   const leave = () => {
@@ -220,8 +245,7 @@ export default function useVoiceChat(source, username) {
     setJoined(false)
     setMuted(false)
     closeAllPeers()
-    localStreamRef.current?.getTracks().forEach((track) => track.stop())
-    localStreamRef.current = null
+    releaseMicrophone()
     cameraTrackRef.current?.stop()
     cameraTrackRef.current = null
     setCameraStream(null)
@@ -278,6 +302,13 @@ export default function useVoiceChat(source, username) {
     setMuted(nextMuted)
   }
 
+  const toggleNoiseSuppression = () => {
+    const next = !noiseSuppression
+    micProcessorRef.current?.setEnabled(next)
+    localStorage.setItem(NOISE_SUPPRESSION_KEY, next ? 'on' : 'off')
+    setNoiseSuppression(next)
+  }
+
   // release the microphone and peer connections when leaving the page
   const leaveRef = useRef(leave)
   leaveRef.current = leave
@@ -288,6 +319,7 @@ export default function useVoiceChat(source, username) {
     joined,
     joining,
     muted,
+    noiseSuppression,
     remoteStreams,
     remoteCameras,
     cameraStream,
@@ -296,6 +328,7 @@ export default function useVoiceChat(source, username) {
     join,
     leave,
     toggleMute,
+    toggleNoiseSuppression,
     toggleCamera,
   }
 }

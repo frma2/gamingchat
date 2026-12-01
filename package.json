@@ -8,6 +8,7 @@
     "dev:all": "concurrently \"npm:server\" \"npm:dev\""
   },
   "dependencies": {
+    "@sapphi-red/web-noise-suppressor": "^0.4.2",
     "cors": "^2.8.5",
     "express": "^4.21.0",
     "kafkajs": "^2.2.4",

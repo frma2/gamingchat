@@ -39,6 +39,7 @@ export default function VoicePanel({ voice, currentUser }) {
     joined,
     joining,
     muted,
+    noiseSuppression,
     remoteStreams,
     remoteCameras,
     cameraStream,
@@ -47,6 +48,7 @@ export default function VoicePanel({ voice, currentUser }) {
     join,
     leave,
     toggleMute,
+    toggleNoiseSuppression,
     toggleCamera,
   } = voice
 
@@ -88,6 +90,9 @@ export default function VoicePanel({ voice, currentUser }) {
           <>
             <button type="button" className={styles.button} onClick={toggleMute}>
               {muted ? 'Unmute' : 'Mute'}
+            </button>
+            <button type="button" className={styles.button} onClick={toggleNoiseSuppression}>
+              {noiseSuppression ? 'Noise filter: on' : 'Noise filter: off'}
             </button>
             <button type="button" className={styles.button} onClick={toggleCamera} disabled={cameraStarting}>
               {cameraStream ? 'Cam off' : 'Cam on'}
