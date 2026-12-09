@@ -17,7 +17,8 @@ db.exec(`
     salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    avatar_url TEXT
   )
 `)
 
