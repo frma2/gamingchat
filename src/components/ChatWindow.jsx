@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
+import Avatar from './Avatar.jsx'
 import styles from '../styles/ChatWindow.module.scss'
 import { linkify } from '../utils/linkify.jsx'
 import { formatTime, groupMessagesByDay } from '../utils/formatDate.js'
 
-export default function ChatWindow({ messages }) {
+export default function ChatWindow({ messages, avatars = {} }) {
   const listRef = useRef(null)
 
   // scrolls only the message list; scrollIntoView would also scroll the page itself down
@@ -24,6 +25,9 @@ export default function ChatWindow({ messages }) {
           <ul className={styles.dayMessages}>
             {group.messages.map((message) => (
               <li key={message.id} className={styles.message}>
+                <span className={styles.avatarWrap}>
+                  <Avatar name={message.user} url={avatars[message.user]} />
+                </span>
                 <strong className={styles.user}>{message.user}:</strong>{' '}
                 {message.imageUrl ? (
                   <a href={message.imageUrl} target="_blank" rel="noopener noreferrer">

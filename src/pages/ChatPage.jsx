@@ -14,6 +14,7 @@ export default function ChatPage() {
   const [publicMessages, setPublicMessages] = useState([])
   const [privateMessages, setPrivateMessages] = useState({}) // { [otherUser]: Message[] }
   const [onlineUsers, setOnlineUsers] = useState([])
+  const [avatars, setAvatars] = useState({}) // { [username]: avatarUrl }
   const [activeConversation, setActiveConversation] = useState('public') // 'public' | username
   const [chatStream, setChatStream] = useState(null) // shared with voice chat, which signals over the same stream
   const voice = useVoiceChat(chatStream, user?.name ?? 'anonymous')
@@ -87,6 +88,7 @@ export default function ChatPage() {
         }
       }
       source.addEventListener('presence', (event) => setOnlineUsers(JSON.parse(event.data)))
+      source.addEventListener('avatars', (event) => setAvatars(JSON.parse(event.data)))
       source.onerror = () => {
         console.error('Chat stream connection error')
         // the browser only auto-reconnects after network drops; an error response (e.g. a 502 from the proxy while
@@ -143,6 +145,7 @@ export default function ChatPage() {
           <UserList
             users={onlineUsers}
             currentUser={user?.name}
+            avatars={avatars}
             activeConversation={activeConversation}
             onSelect={handleSelectConversation}
           />
@@ -150,11 +153,11 @@ export default function ChatPage() {
             <div className={styles.header}>
               <h1>{activeConversation === 'public' ? 'Chat' : `Private: ${activeConversation}`}</h1>
             </div>
-            <ChatWindow messages={activeMessages} />
+            <ChatWindow messages={activeMessages} avatars={avatars} />
             <MessageInput onSend={handleSend} />
           </div>
         </div>
-        <VoicePanel voice={voice} currentUser={user?.name} />
+        <VoicePanel voice={voice} currentUser={user?.name} avatars={avatars} />
       </div>
     </div>
   )

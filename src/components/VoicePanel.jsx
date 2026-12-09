@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import Avatar from './Avatar.jsx'
 import styles from '../styles/VoicePanel.module.scss'
 
 function RemoteAudio({ stream }) {
@@ -33,7 +34,7 @@ function cameraGridColumnsClass(count) {
   return ''
 }
 
-export default function VoicePanel({ voice, currentUser }) {
+export default function VoicePanel({ voice, currentUser, avatars = {} }) {
   const {
     participants,
     joined,
@@ -67,6 +68,7 @@ export default function VoicePanel({ voice, currentUser }) {
             {participants.map((name) => (
               <li key={name} className={styles.participant}>
                 <span className={`${styles.dot} ${name !== currentUser && !remoteStreams[name] ? styles.connecting : ''}`} />
+                <Avatar name={name} url={avatars[name]} size={1.4} />
                 {name}
                 {name === currentUser && <span className={styles.you}> (you{muted ? ', muted' : ''})</span>}
               </li>

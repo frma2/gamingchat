@@ -14,6 +14,10 @@ const PASSWORD_RE = /^(?=.*[0-9]|.*[^A-Za-z0-9]).{8,}$/
 
 export class ValidationError extends Error {}
 
+function toPublicUser(row) {
+  return { id: row.id, name: row.name, email: row.email, avatarUrl: row.avatar_url ?? null }
+}
+
 // email -> { code, expiresAt, name, email, salt, passwordHash }
 const pendingRegistrations = new Map()
 
@@ -104,7 +108,7 @@ export async function registerUser({ name, email, password }) {
     'INSERT INTO users (id, name, email, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(id, name.trim(), normalizedEmail, salt, passwordHash, Date.now())
 
-  return { status: 'created', user: { id, name: name.trim(), email: normalizedEmail } }
+  return { status: 'created', user: { id, name: name.trim(), email: normalizedEmail, avatarUrl: null } }
 }
 
 export async function verifyRegistration({ email, code }) {
@@ -130,7 +134,7 @@ export async function verifyRegistration({ email, code }) {
 
   pendingRegistrations.delete(normalizedEmail)
 
-  return { id, name: pending.name, email: pending.email }
+  return { id, name: pending.name, email: pending.email, avatarUrl: null }
 }
 
 async function verifyPassword(password, user) {
@@ -157,7 +161,7 @@ export async function authenticateUser({ email, password }) {
     throw new ValidationError('Invalid email or password')
   }
 
-  return { id: user.id, name: user.name, email: user.email }
+  return toPublicUser(user)
 }
 
 export async function changePassword({ email, currentPassword, newPassword }) {
@@ -191,7 +195,30 @@ export async function changePassword({ email, currentPassword, newPassword }) {
     user.id,
   )
 
-  return { id: user.id, name: user.name, email: user.email }
+  return toPublicUser(user)
+}
+
+// avatarUrl must be one of the server's own uploads (see UPLOAD_URL_PATTERN in server.js), validated by the caller
+export function setAvatar({ email, avatarUrl }) {
+  if (typeof email !== 'string' || !email) {
+    throw new ValidationError('Email is required')
+  }
+  const user = db
+    .prepare('SELECT * FROM users WHERE email = ? AND deleted_at IS NULL')
+    .get(email.trim().toLowerCase())
+  if (!user) {
+    throw new ValidationError('User not found')
+  }
+  db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(avatarUrl, user.id)
+  return toPublicUser({ ...user, avatar_url: avatarUrl })
+}
+
+// username -> avatar url, for every active user that has picked an avatar
+export function listAvatars() {
+  const rows = db
+    .prepare('SELECT name, avatar_url FROM users WHERE deleted_at IS NULL AND avatar_url IS NOT NULL ORDER BY created_at')
+    .all()
+  return Object.fromEntries(rows.map((row) => [row.name, row.avatar_url]))
 }
 
 export async function deleteAccount({ email, password }) {

@@ -1,6 +1,7 @@
+import Avatar from './Avatar.jsx'
 import styles from '../styles/UserList.module.scss'
 
-export default function UserList({ users, currentUser, activeConversation, onSelect }) {
+export default function UserList({ users, currentUser, activeConversation, onSelect, avatars = {} }) {
   return (
     <aside className={styles.sidebar}>
       <button
@@ -21,6 +22,7 @@ export default function UserList({ users, currentUser, activeConversation, onSel
               disabled={name === currentUser}
             >
               <span className={styles.dot} />
+              <Avatar name={name} url={avatars[name]} size={1.4} />
               {name}
               {name === currentUser && <span className={styles.you}> (you)</span>}
             </button>

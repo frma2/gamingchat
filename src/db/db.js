@@ -21,6 +21,11 @@ db.exec(`
   )
 `)
 
+// avatar_url was added after the table was first created, so older databases need the column added
+if (!db.prepare('PRAGMA table_info(users)').all().some((column) => column.name === 'avatar_url')) {
+  db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT')
+}
+
 // partial index keeps email unique only among active (non-deleted) accounts, allowing re-registration after deletion
 db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_active ON users (email) WHERE deleted_at IS NULL

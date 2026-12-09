@@ -23,8 +23,9 @@ export function AuthProvider({ children }) {
 
   const login = (loggedInUser) => setUser(loggedInUser)
   const logout = () => setUser(null)
+  const updateUser = (changes) => setUser((current) => (current ? { ...current, ...changes } : current))
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, login, logout, updateUser }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

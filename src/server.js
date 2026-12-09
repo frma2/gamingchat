@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import cors from 'cors'
 import { sendChatMessage, startChatConsumer } from './kafka/chat_kafka.js'
-import { registerUser, authenticateUser, changePassword, deleteAccount, verifyRegistration, ValidationError } from './auth/auth.js'
+import { registerUser, authenticateUser, changePassword, deleteAccount, setAvatar, listAvatars, verifyRegistration, ValidationError } from './auth/auth.js'
 
 const app = express()
 app.use(cors())
@@ -83,6 +83,14 @@ function voiceParticipantsPayload() {
   return `event: voice-participants\ndata: ${JSON.stringify([...voiceParticipants].sort())}\n\n`
 }
 
+function avatarsPayload() {
+  return `event: avatars\ndata: ${JSON.stringify(listAvatars())}\n\n`
+}
+
+function broadcastAvatars() {
+  pruneClients(sendToClients(avatarsPayload()))
+}
+
 function broadcastVoiceParticipants() {
   pruneClients(sendToClients(voiceParticipantsPayload()))
 }
@@ -157,6 +165,7 @@ app.get('/api/messages/stream', (req, res) => {
   sseClients.set(res, username)
   broadcastPresence()
   res.write(voiceParticipantsPayload())
+  res.write(avatarsPayload())
 
   req.on('close', () => {
     sseClients.delete(res)
@@ -341,6 +350,22 @@ app.post('/api/auth/change-password', async (req, res) => {
     if (err instanceof ValidationError) return res.status(400).json({ error: err.message })
     console.error('Failed to change password', err)
     res.status(500).json({ error: 'Failed to change password' })
+  }
+})
+
+app.post('/api/auth/avatar', (req, res) => {
+  const avatarUrl = trimmedString(req.body?.avatarUrl)
+  if (!UPLOAD_URL_PATTERN.test(avatarUrl)) {
+    return res.status(400).json({ error: 'invalid avatarUrl' })
+  }
+  try {
+    const user = setAvatar({ email: req.body?.email, avatarUrl })
+    broadcastAvatars()
+    res.json(user)
+  } catch (err) {
+    if (err instanceof ValidationError) return res.status(400).json({ error: err.message })
+    console.error('Failed to set avatar', err)
+    res.status(500).json({ error: 'Failed to set avatar' })
   }
 })
 
