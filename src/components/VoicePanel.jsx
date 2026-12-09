@@ -88,14 +88,83 @@ export default function VoicePanel({ voice, currentUser }) {
       <div className={styles.actions}>
         {joined ? (
           <>
-            <button type="button" className={styles.button} onClick={toggleMute}>
-              {muted ? 'Unmute' : 'Mute'}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute' : 'Mute'}
+              title={muted ? 'Unmute' : 'Mute'}
+            >
+              <svg
+                className={styles.micIcon}
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0" />
+                <line x1="12" y1="18" x2="12" y2="22" />
+                {muted && <line x1="3" y1="3" x2="21" y2="21" />}
+              </svg>
             </button>
-            <button type="button" className={styles.button} onClick={toggleNoiseSuppression}>
-              {noiseSuppression ? 'Noise filter: on' : 'Noise filter: off'}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={toggleNoiseSuppression}
+              aria-pressed={noiseSuppression}
+              aria-label={noiseSuppression ? 'Noise filter: on' : 'Noise filter: off'}
+              title={noiseSuppression ? 'Noise filter: on' : 'Noise filter: off'}
+            >
+              <svg
+                className={styles.micIcon}
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="4" y1="10" x2="4" y2="14" />
+                <line x1="8" y1="6" x2="8" y2="18" />
+                <line x1="12" y1="3" x2="12" y2="21" />
+                <line x1="16" y1="7" x2="16" y2="17" />
+                <line x1="20" y1="10" x2="20" y2="14" />
+                {!noiseSuppression && <line x1="3" y1="3" x2="21" y2="21" />}
+              </svg>
             </button>
-            <button type="button" className={styles.button} onClick={toggleCamera} disabled={cameraStarting}>
-              {cameraStream ? 'Cam off' : 'Cam on'}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={toggleCamera}
+              disabled={cameraStarting}
+              aria-label={cameraStream ? 'Turn camera off' : 'Turn camera on'}
+              title={cameraStream ? 'Turn camera off' : 'Turn camera on'}
+            >
+              <svg
+                className={styles.micIcon}
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="6" width="13" height="12" rx="2" />
+                <path d="M15 10l7-4v12l-7-4z" />
+                {!cameraStream && <line x1="3" y1="3" x2="21" y2="21" />}
+              </svg>
             </button>
             <button type="button" className={`${styles.button} ${styles.leave}`} onClick={leave}>
               Leave
