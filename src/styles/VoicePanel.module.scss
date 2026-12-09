@@ -185,6 +185,9 @@ $grid-line: #4b5563;
 }
 
 .join {
+  flex: 0 0 auto;
+  margin: 0 auto;
+  padding: 0.4rem 1rem;
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: #fff;
