@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import cors from 'cors'
-import { sendChatMessage, startChatConsumer } from './kafka/chat_kafka.js'
+import { sendChatMessage, startChatConsumer, sendCalendarAction, startCalendarConsumer } from './kafka/chat_kafka.js'
 import { registerUser, authenticateUser, changePassword, deleteAccount, setAvatar, listAvatars, verifyRegistration, ValidationError } from './auth/auth.js'
 
 const app = express()
@@ -16,6 +16,7 @@ const MAX_HISTORY = 100
 const history = []
 const privateHistories = new Map() // conversationKey -> messages
 const sseClients = new Map() // res -> username
+const calendarEvents = new Map() // event id -> event, rebuilt from the calendar-events topic on boot
 const voiceParticipants = new Set() // usernames currently in the public voice channel
 
 // set GIPHY_API_KEY to enable gif search.
@@ -108,6 +109,32 @@ function pruneVoiceParticipants() {
   if (changed) broadcastVoiceParticipants()
 }
 
+// applies one action from the calendar-events topic; unknown or stale actions are ignored
+function applyCalendarAction(action) {
+  if (action.type === 'created') {
+    calendarEvents.set(action.event.id, { ...action.event, interested: [] })
+  } else if (action.type === 'interest') {
+    const event = calendarEvents.get(action.eventId)
+    if (!event) return
+    const others = event.interested.filter((name) => name !== action.user)
+    event.interested = action.interested ? [...others, action.user] : others
+  } else if (action.type === 'cancelled') {
+    calendarEvents.delete(action.eventId)
+  } else {
+    return
+  }
+  broadcastCalendarEvents()
+}
+
+function calendarEventsPayload() {
+  const events = [...calendarEvents.values()].sort((a, b) => a.startsAt - b.startsAt)
+  return `event: calendar-events\ndata: ${JSON.stringify(events)}\n\n`
+}
+
+function broadcastCalendarEvents() {
+  pruneClients(sendToClients(calendarEventsPayload()))
+}
+
 function broadcast(message) {
   if (message.to) {
     const key = conversationKey(message.user, message.to)
@@ -166,6 +193,7 @@ app.get('/api/messages/stream', (req, res) => {
   broadcastPresence()
   res.write(voiceParticipantsPayload())
   res.write(avatarsPayload())
+  res.write(calendarEventsPayload())
 
   req.on('close', () => {
     sseClients.delete(res)
@@ -305,6 +333,59 @@ app.post('/api/messages', async (req, res) => {
   }
 })
 
+app.get('/api/events', (req, res) => {
+  res.json([...calendarEvents.values()].sort((a, b) => a.startsAt - b.startsAt))
+})
+
+app.post('/api/events', async (req, res) => {
+  const title = trimmedString(req.body?.title)
+  const description = trimmedString(req.body?.description)
+  const createdBy = trimmedString(req.body?.user)
+  const startsAt = req.body?.startsAt
+  if (!title || !createdBy) return res.status(400).json({ error: 'title and user are required' })
+  if (title.length > 100 || description.length > 1000) return res.status(400).json({ error: 'title or description too long' })
+  if (!Number.isFinite(startsAt)) return res.status(400).json({ error: 'startsAt must be a timestamp' })
+
+  const event = { id: randomUUID(), title, description, startsAt, createdBy, createdAt: Date.now() }
+  try {
+    // clients see the event once the consumer reads it back from Kafka
+    await sendCalendarAction({ type: 'created', event })
+    res.status(202).json(event)
+  } catch (err) {
+    console.error('Failed to create event', err)
+    res.status(500).json({ error: 'Failed to create event' })
+  }
+})
+
+app.post('/api/events/:id/interest', async (req, res) => {
+  const user = trimmedString(req.body?.user)
+  if (!user || typeof req.body?.interested !== 'boolean') {
+    return res.status(400).json({ error: 'user and interested are required' })
+  }
+  if (!calendarEvents.has(req.params.id)) return res.status(404).json({ error: 'Event not found' })
+  try {
+    await sendCalendarAction({ type: 'interest', eventId: req.params.id, user, interested: req.body.interested })
+    res.status(202).end()
+  } catch (err) {
+    console.error('Failed to update interest', err)
+    res.status(500).json({ error: 'Failed to update interest' })
+  }
+})
+
+app.delete('/api/events/:id', async (req, res) => {
+  const user = trimmedString(req.body?.user)
+  const event = calendarEvents.get(req.params.id)
+  if (!event) return res.status(404).json({ error: 'Event not found' })
+  if (event.createdBy !== user) return res.status(403).json({ error: 'Only the creator can cancel this event' })
+  try {
+    await sendCalendarAction({ type: 'cancelled', eventId: event.id, user })
+    res.status(202).end()
+  } catch (err) {
+    console.error('Failed to cancel event', err)
+    res.status(500).json({ error: 'Failed to cancel event' })
+  }
+})
+
 app.post('/api/auth/register', async (req, res) => {
   try {
     const result = await registerUser(req.body ?? {})
@@ -388,13 +469,14 @@ app.listen(PORT, () => {
 
 // started separately so a down/unreachable Kafka broker doesn't block the HTTP API from serving requests
 // retries with backoff since Kafka may still be starting up (e.g. right after `docker compose up`)
-async function startChatConsumerWithRetry(retryDelayMs = 5000) {
+async function startConsumerWithRetry(name, start, onMessage, retryDelayMs = 5000) {
   try {
-    await startChatConsumer(broadcast)
+    await start(onMessage)
   } catch (err) {
-    console.error(`Failed to start chat consumer, is Kafka running? Retrying in ${retryDelayMs}ms`, err)
-    setTimeout(() => startChatConsumerWithRetry(retryDelayMs), retryDelayMs)
+    console.error(`Failed to start ${name} consumer, is Kafka running? Retrying in ${retryDelayMs}ms`, err)
+    setTimeout(() => startConsumerWithRetry(name, start, onMessage, retryDelayMs), retryDelayMs)
   }
 }
 
-startChatConsumerWithRetry()
+startConsumerWithRetry('chat', startChatConsumer, broadcast)
+startConsumerWithRetry('calendar', startCalendarConsumer, applyCalendarAction)

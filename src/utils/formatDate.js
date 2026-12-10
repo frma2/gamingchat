@@ -41,3 +41,16 @@ export function groupMessagesByDay(messages) {
 
   return groups
 }
+
+function ordinal(day) {
+  if (day >= 11 && day <= 13) return `${day}th`
+  return `${day}${{ 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] ?? 'th'}`
+}
+
+// "Thu Dec 17th 21:00"
+export function formatEventDate(timestamp) {
+  const date = new Date(timestamp)
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short' })
+  const month = date.toLocaleDateString('en-US', { month: 'short' })
+  return `${weekday} ${month} ${ordinal(date.getDate())} ${formatTime(timestamp)}`
+}

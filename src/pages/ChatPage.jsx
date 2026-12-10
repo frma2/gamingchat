@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import ChatWindow from '../components/ChatWindow.jsx'
+import EventsPanel from '../components/EventsPanel.jsx'
 import MessageInput from '../components/MessageInput.jsx'
 import UserList from '../components/UserList.jsx'
 import VoicePanel from '../components/VoicePanel.jsx'
@@ -15,6 +16,8 @@ export default function ChatPage() {
   const [privateMessages, setPrivateMessages] = useState({}) // { [otherUser]: Message[] }
   const [onlineUsers, setOnlineUsers] = useState([])
   const [avatars, setAvatars] = useState({}) // { [username]: avatarUrl }
+  const [calendarEvents, setCalendarEvents] = useState([])
+  const [showEvents, setShowEvents] = useState(false)
   const [activeConversation, setActiveConversation] = useState('public') // 'public' | username
   const [chatStream, setChatStream] = useState(null) // shared with voice chat, which signals over the same stream
   const voice = useVoiceChat(chatStream, user?.name ?? 'anonymous')
@@ -89,6 +92,7 @@ export default function ChatPage() {
       }
       source.addEventListener('presence', (event) => setOnlineUsers(JSON.parse(event.data)))
       source.addEventListener('avatars', (event) => setAvatars(JSON.parse(event.data)))
+      source.addEventListener('calendar-events', (event) => setCalendarEvents(JSON.parse(event.data)))
       source.onerror = () => {
         console.error('Chat stream connection error')
         // the browser only auto-reconnects after network drops; an error response (e.g. a 502 from the proxy while
@@ -113,6 +117,7 @@ export default function ChatPage() {
 
   const handleSelectConversation = (target) => {
     setActiveConversation(target)
+    setShowEvents(false)
     if (target !== 'public' && !privateMessages[target]) {
       fetchPrivateHistory(target)
     }
@@ -151,10 +156,32 @@ export default function ChatPage() {
           />
           <div className={styles.main}>
             <div className={styles.header}>
-              <h1>{activeConversation === 'public' ? 'Chat' : `Private: ${activeConversation}`}</h1>
+              <h1>{showEvents ? 'Events' : activeConversation === 'public' ? 'Chat' : `Private: ${activeConversation}`}</h1>
+              {!showEvents && (
+                <button
+                  type="button"
+                  className={styles.calendarButton}
+                  onClick={() => setShowEvents(true)}
+                  aria-label="Show events"
+                  title="Events"
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                </button>
+              )}
             </div>
-            <ChatWindow messages={activeMessages} avatars={avatars} />
-            <MessageInput onSend={handleSend} />
+            {showEvents ? (
+              <EventsPanel events={calendarEvents} currentUser={user?.name} />
+            ) : (
+              <>
+                <ChatWindow messages={activeMessages} avatars={avatars} />
+                <MessageInput onSend={handleSend} />
+              </>
+            )}
           </div>
         </div>
         <VoicePanel voice={voice} currentUser={user?.name} avatars={avatars} />
